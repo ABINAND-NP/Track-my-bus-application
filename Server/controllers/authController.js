@@ -149,6 +149,30 @@ export const providerRegister = async (req, res) => {
     // Check if user already exists
     const existingUser = await User.findOne({ email: emailNormalized });
     if (existingUser) {
+      // If the user previously started registration and is still pending, update details and allow continuing
+      if (existingUser.accountStatus === "pending") {
+        const salt = await bcrypt.genSalt(10);
+        existingUser.password = await bcrypt.hash(password, salt);
+        existingUser.name = name.trim();
+        existingUser.phone = phone ? phone.trim() : "";
+        await existingUser.save();
+
+        const token = generateToken(existingUser._id, existingUser.role);
+        return res.status(200).json({
+          success: true,
+          message: "Account details updated. Please complete your company registration (Step 2) to submit your application.",
+          token,
+          user: {
+            _id: existingUser._id,
+            name: existingUser.name,
+            email: existingUser.email,
+            phone: existingUser.phone,
+            role: existingUser.role,
+            accountStatus: existingUser.accountStatus,
+          },
+        });
+      }
+
       return res.status(400).json({
         success: false,
         message: "An account with this email address already exists. Please log in.",
@@ -159,20 +183,23 @@ export const providerRegister = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Create user with service_provider role and active status
+    // Create user with service_provider role and PENDING status
+    // Account becomes active only after admin/platform_employee approval
     const newUser = new User({
       name: name.trim(),
       email: emailNormalized,
       phone: phone ? phone.trim() : "",
       password: hashedPassword,
       role: "service_provider",
-      accountStatus: "active",
-      emailVerified: true,
+      accountStatus: "pending",
+      emailVerified: false,
     });
 
     await newUser.save();
 
-    // Generate JWT token
+    // Issue a temporary token so the user can complete Step 2 (company registration).
+    // This token will be used for the /api/company/register call only.
+    // The user cannot access the full dashboard until approved.
     const token = generateToken(newUser._id, newUser.role);
 
     const userResponse = {
@@ -189,7 +216,7 @@ export const providerRegister = async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "Service Provider account created successfully.",
+      message: "Account details saved. Please complete your company registration (Step 2) to submit your application.",
       token,
       user: userResponse,
     });
@@ -233,6 +260,22 @@ export const providerLogin = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: "Access denied. Only service providers and fleet operators are authorized for TrackMyBus Edge.",
+      });
+    }
+
+    if (user.accountStatus === "pending") {
+      return res.status(403).json({
+        success: false,
+        message: "Your Service Provider application is awaiting verification by the platform team. You will receive an email once your account is approved.",
+        accountStatus: "pending",
+      });
+    }
+
+    if (user.accountStatus === "rejected") {
+      return res.status(403).json({
+        success: false,
+        message: "Your Service Provider application was rejected. Please check your email for details or contact support.",
+        accountStatus: "rejected",
       });
     }
 

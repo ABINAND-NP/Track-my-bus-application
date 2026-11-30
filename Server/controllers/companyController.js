@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import Company from "../models/Company.js";
 import User from "../models/User.js";
+import { sendApprovalEmail, sendRejectionEmail, sendDirectEmail } from "../utils/emailService.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -553,11 +554,48 @@ export const reviewCompanyRequest = async (req, res) => {
     await company.populate("ownerId", "name email phone");
     await company.populate("reviewedBy", "name email role");
 
+    // ── Activate / Update User Account Status based on decision ──────────────
+    const ownerUser = await User.findById(company.ownerId._id || company.ownerId);
+    if (ownerUser) {
+      if (decision === "approved") {
+        ownerUser.accountStatus = "active";
+        ownerUser.emailVerified = true;
+        await ownerUser.save({ validateBeforeSave: false });
+
+        // Send approval email (non-blocking — don't fail the request if email fails)
+        try {
+          await sendApprovalEmail({
+            toEmail: ownerUser.email,
+            toName: ownerUser.name,
+            companyName: company.companyName,
+          });
+        } catch (emailErr) {
+          console.error("Approval email failed (non-fatal):", emailErr.message);
+        }
+      } else if (decision === "rejected") {
+        ownerUser.accountStatus = "rejected";
+        await ownerUser.save({ validateBeforeSave: false });
+
+        // Send rejection email
+        try {
+          await sendRejectionEmail({
+            toEmail: ownerUser.email,
+            toName: ownerUser.name,
+            companyName: company.companyName,
+            reason: cleanRemarks,
+          });
+        } catch (emailErr) {
+          console.error("Rejection email failed (non-fatal):", emailErr.message);
+        }
+      }
+      // For resubmission_required, keep user as pending
+    }
+
     let userFacingMessage = "";
     if (decision === "approved") {
-      userFacingMessage = `Company '${company.companyName}' has been officially approved! The Service Provider can now register fleet buses.`;
+      userFacingMessage = `Company '${company.companyName}' has been officially approved! The Service Provider can now log in and register fleet buses.`;
     } else if (decision === "rejected") {
-      userFacingMessage = `Company '${company.companyName}' has been rejected.`;
+      userFacingMessage = `Company '${company.companyName}' has been rejected. A rejection email has been sent to the applicant.`;
     } else {
       userFacingMessage = `Corrections requested for '${company.companyName}'. Returned to Service Provider for updates.`;
     }
@@ -576,3 +614,51 @@ export const reviewCompanyRequest = async (req, res) => {
   }
 };
 
+
+/**
+ * @desc    Send direct email message to a Service Provider applicant
+ * @route   POST /api/company/requests/:id/send-email
+ * @access  Private (Admin or Platform Employee)
+ */
+export const sendEmailToApplicant = async (req, res) => {
+  try {
+    const { subject, message } = req.body;
+    const reviewer = req.user;
+
+    if (!subject || !subject.trim()) {
+      return res.status(400).json({ success: false, message: "Email subject is required." });
+    }
+    if (!message || !message.trim()) {
+      return res.status(400).json({ success: false, message: "Email message body is required." });
+    }
+
+    const company = await Company.findById(req.params.id).populate("ownerId", "name email phone");
+    if (!company) {
+      return res.status(404).json({ success: false, message: "Company registration request not found." });
+    }
+
+    const ownerUser = company.ownerId;
+    if (!ownerUser || !ownerUser.email) {
+      return res.status(400).json({ success: false, message: "Applicant email address not found." });
+    }
+
+    await sendDirectEmail({
+      toEmail: ownerUser.email,
+      toName: ownerUser.name || "Applicant",
+      subject: subject.trim(),
+      message: message.trim(),
+      senderName: reviewer.name || "TrackMyBus Platform Team",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Email successfully sent to ${ownerUser.email}.`,
+    });
+  } catch (error) {
+    console.error("Send Email To Applicant Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to send email. Check SMTP configuration.",
+    });
+  }
+};

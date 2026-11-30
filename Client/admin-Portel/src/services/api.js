@@ -82,4 +82,9 @@ export const reviewCompanyRequestApi = async (id, data) => {
   return response.data;
 };
 
+export const sendEmailToApplicantApi = async (id, data) => {
+  const response = await api.post(`/company/requests/${id}/send-email`, data);
+  return response.data;
+};
+
 

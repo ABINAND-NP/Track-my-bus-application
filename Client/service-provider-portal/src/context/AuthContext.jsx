@@ -59,6 +59,16 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, message: response.data?.message || "Login failed" };
     } catch (error) {
+      // Handle pending account specifically
+      if (error.response?.data?.accountStatus === "pending") {
+        return {
+          success: false,
+          isPending: true,
+          message:
+            error.response.data.message ||
+            "Your application is awaiting verification. You'll receive an email once approved.",
+        };
+      }
       const message =
         error.response?.data?.message ||
         (error.message === "Network Error"
@@ -78,12 +88,8 @@ export const AuthProvider = ({ children }) => {
       });
 
       if (response.data?.success) {
-        const { token: receivedToken, user: receivedUser } = response.data;
-        localStorage.setItem("provider_token", receivedToken);
-        localStorage.setItem("provider_user", JSON.stringify(receivedUser));
-        setToken(receivedToken);
-        setUser(receivedUser);
-        return { success: true, user: receivedUser };
+        // Registration now creates a pending account — do NOT log in automatically
+        return { success: true, user: response.data.user, token: response.data.token };
       }
       return { success: false, message: response.data?.message || "Registration failed" };
     } catch (error) {

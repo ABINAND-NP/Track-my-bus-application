@@ -10,10 +10,10 @@ import {
   ArrowRight,
   AlertCircle,
   Bus,
-  CheckCircle2,
   ShieldCheck,
   Users,
-  UserCheck
+  UserCheck,
+  Clock,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useAuth } from "../context/AuthContext";
@@ -22,25 +22,27 @@ export default function LoginModal({ isOpen, onClose, onSwitchToRegister }) {
   const { login } = useAuth();
   const navigate = useNavigate();
 
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
+  const [formData, setFormData] = useState({ email: "", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [isPendingAccount, setIsPendingAccount] = useState(false);
 
   if (!isOpen) return null;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
-    if (errorMsg) setErrorMsg("");
+    if (errorMsg) {
+      setErrorMsg("");
+      setIsPendingAccount(false);
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    setIsPendingAccount(false);
 
     if (!formData.email.trim() || !formData.password.trim()) {
       setErrorMsg("Please enter both email and password.");
@@ -64,6 +66,9 @@ export default function LoginModal({ isOpen, onClose, onSwitchToRegister }) {
         onClose();
         navigate("/dashboard");
       } else {
+        if (result.isPending) {
+          setIsPendingAccount(true);
+        }
         setErrorMsg(result.message || "Failed to log in. Please check your credentials.");
       }
     } catch (err) {
@@ -130,8 +135,24 @@ export default function LoginModal({ isOpen, onClose, onSwitchToRegister }) {
           </div>
         </div>
 
-        {/* Error Alert */}
-        {errorMsg && (
+        {/* Pending Account Banner */}
+        {isPendingAccount && (
+          <div className="mb-4 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30">
+            <div className="flex items-start gap-3">
+              <Clock className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <p className="text-amber-300 font-semibold text-sm mb-1">Application Pending Verification</p>
+                <p className="text-amber-200/70 text-xs leading-relaxed">
+                  Your Service Provider application is currently under review by our administration team.
+                  You will receive an email once your account has been approved. Please wait for approval before logging in.
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Error Alert (non-pending) */}
+        {errorMsg && !isPendingAccount && (
           <div className="mb-5 flex items-start gap-2.5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>

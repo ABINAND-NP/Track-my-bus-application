@@ -7,22 +7,23 @@ import {
   getAllCompanyRequests,
   getCompanyRequestById,
   reviewCompanyRequest,
+  sendEmailToApplicant,
 } from "../controllers/companyController.js";
-import { verifyToken, authorizeRoles } from "../middleware/authMiddleware.js";
+import { verifyToken, verifyTokenAllowPending, authorizeRoles } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 // ── Service Provider Endpoints ───────────────────────────────────────────────
 router.post(
   "/register",
-  verifyToken,
+  verifyTokenAllowPending,
   authorizeRoles("service_provider"),
   registerCompany
 );
 
 router.get(
   "/my-company",
-  verifyToken,
+  verifyTokenAllowPending,
   authorizeRoles("service_provider", "provider_hr", "operator", "admin"),
   getMyCompany
 );
@@ -36,7 +37,7 @@ router.put(
 
 router.post(
   "/upload-document",
-  verifyToken,
+  verifyTokenAllowPending,
   authorizeRoles("service_provider", "admin"),
   uploadCompanyDocument
 );
@@ -61,6 +62,13 @@ router.patch(
   verifyToken,
   authorizeRoles("admin", "platform_employee"),
   reviewCompanyRequest
+);
+
+router.post(
+  "/requests/:id/send-email",
+  verifyToken,
+  authorizeRoles("admin", "platform_employee"),
+  sendEmailToApplicant
 );
 
 export default router;
