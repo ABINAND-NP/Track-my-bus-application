@@ -7,6 +7,8 @@ import Dashboard from "./pages/Dashboard";
 import FleetOverview from "./pages/dashboard/FleetOverview";
 import CreateStaffHR from "./pages/dashboard/CreateStaffHR";
 import CreateBusOperator from "./pages/dashboard/CreateBusOperator";
+import RegisterBus from "./pages/dashboard/RegisterBus";
+import CompanyRegistration from "./pages/dashboard/CompanyRegistration";
 
 function App() {
   return (
@@ -34,6 +36,8 @@ function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />}>
               <Route index element={<FleetOverview />} />
+              <Route path="company-registration" element={<CompanyRegistration />} />
+              <Route path="buses" element={<RegisterBus />} />
               <Route path="create-staff" element={<CreateStaffHR />} />
               <Route path="create-operator" element={<CreateBusOperator />} />
             </Route>

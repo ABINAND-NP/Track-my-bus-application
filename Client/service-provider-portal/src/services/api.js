@@ -53,4 +53,21 @@ export const createOperatorApi = (data) => api.post("/provider/operators", data)
 export const getOperatorsApi = () => api.get("/provider/operators");
 export const deleteOperatorApi = (id) => api.delete(`/provider/operators/${id}`);
 
+// Bus Registration & Fleet Management API endpoints
+export const registerBusApi = (data) => api.post("/buses/register", data);
+export const getBusesApi = (params) => api.get("/buses", { params });
+export const getBusByIdApi = (id) => api.get(`/buses/${id}`);
+export const deleteBusApi = (id) => api.delete(`/buses/${id}`);
+export const updateBusStatusApi = (id, status) => api.patch(`/buses/${id}/status`, { status });
+
+// Predefined Routes & Bus Stops API endpoints (Approved routes for Service Providers)
+export const getMatchingApprovedRoutesApi = (params) => api.get("/routes/approved/match", { params });
+export const getApprovedRoutesApi = (params) => api.get("/routes", { params: { ...params, approvalStatus: "approved" } });
+
+// Company / Business Partner Registration API endpoints
+export const registerCompanyApi = (data) => api.post("/company/register", data);
+export const getMyCompanyApi = () => api.get("/company/my-company");
+export const updateAndResubmitCompanyApi = (data) => api.put("/company/resubmit", data);
+export const uploadCompanyDocumentApi = (data) => api.post("/company/upload-document", data);
+
 export default api;

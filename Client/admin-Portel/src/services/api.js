@@ -45,3 +45,41 @@ api.interceptors.response.use(
 
 export default api;
 
+// ── Route & Bus Stop Management API Helpers ──────────────────────────────────
+export const getRoutesApi = async (params = {}) => {
+  const response = await api.get("/routes", { params });
+  return response.data;
+};
+
+export const createRouteApi = async (routeData) => {
+  const response = await api.post("/routes", routeData);
+  return response.data;
+};
+
+export const updateRouteApprovalApi = async (routeId, data) => {
+  const response = await api.patch(`/routes/${routeId}/approval`, data);
+  return response.data;
+};
+
+export const deleteRouteApi = async (routeId) => {
+  const response = await api.delete(`/routes/${routeId}`);
+  return response.data;
+};
+
+// ── Company Registration Requests & Verification API Helpers ────────────────
+export const getCompanyRequestsApi = async (params = {}) => {
+  const response = await api.get("/company/requests", { params });
+  return response.data;
+};
+
+export const getCompanyRequestByIdApi = async (id) => {
+  const response = await api.get(`/company/requests/${id}`);
+  return response.data;
+};
+
+export const reviewCompanyRequestApi = async (id, data) => {
+  const response = await api.patch(`/company/requests/${id}/review`, data);
+  return response.data;
+};
+
+

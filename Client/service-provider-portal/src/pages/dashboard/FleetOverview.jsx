@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
   Bus,
@@ -15,6 +15,7 @@ import {
   ChevronRight
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
+import { getBusesApi } from "../../services/api";
 import toast from "react-hot-toast";
 
 const INITIAL_FLEET = [
@@ -88,6 +89,7 @@ const INITIAL_FLEET = [
 export default function FleetOverview() {
   const { user } = useAuth();
   const [fleet, setFleet] = useState(INITIAL_FLEET);
+  const [loadingBuses, setLoadingBuses] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [isAddBusModalOpen, setIsAddBusModalOpen] = useState(false);
@@ -97,6 +99,46 @@ export default function FleetOverview() {
     route: "",
     driver: "",
   });
+
+  useEffect(() => {
+    const fetchRegisteredBuses = async () => {
+      try {
+        setLoadingBuses(true);
+        const data = await getBusesApi();
+        if (data?.buses && data.buses.length > 0) {
+          const formatted = data.buses.map((b) => {
+            const isIntra = b.serviceCategory === "intra_district";
+            const routeStr = isIntra
+              ? `${b.intraDistrictDetails?.originTown || "Depot"} ➔ ${b.intraDistrictDetails?.destinationTown || "Terminal"} (${b.intraDistrictDetails?.district || "Local"})`
+              : `${b.interDistrictDetails?.originLocation?.city || "Origin"} ➔ ${b.interDistrictDetails?.destinationLocation?.city || "Dest"}`;
+
+            return {
+              id: b.fleetCode || b._id.slice(-6).toUpperCase(),
+              busNumber: b.busNumber,
+              route: routeStr,
+              driver: b.assignedDriver?.name || "Unassigned",
+              conductor: b.assignedConductor?.name || "Unassigned",
+              status: b.status === "active" ? "ON_ROUTE" : b.status === "maintenance" ? "MAINTENANCE" : "SCHEDULED",
+              speed: b.status === "active" ? "42 km/h" : "0 km/h",
+              currentStop: isIntra ? (b.intraDistrictDetails?.originTown || "Depot") : (b.interDistrictDetails?.originLocation?.city || "Boarding Point"),
+              nextStop: isIntra ? (b.intraDistrictDetails?.destinationTown || "Terminal") : (b.interDistrictDetails?.destinationLocation?.city || "Highway Exit"),
+              capacity: `0 / ${b.totalCapacity || 45}`,
+              eta: isIntra ? "Intra-District" : "Inter-State/Dist",
+              category: b.serviceCategory,
+              raw: b
+            };
+          });
+          setFleet([...formatted, ...INITIAL_FLEET]);
+        }
+      } catch (err) {
+        console.error("Failed to fetch registered buses for overview", err);
+      } finally {
+        setLoadingBuses(false);
+      }
+    };
+
+    fetchRegisteredBuses();
+  }, []);
 
   const handleAddBus = (e) => {
     e.preventDefault();
@@ -265,13 +307,13 @@ export default function FleetOverview() {
             )}
 
             {isServiceProvider && (
-              <button
-                onClick={() => setIsAddBusModalOpen(true)}
+              <Link
+                to="/dashboard/buses"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold text-slate-950 bg-gradient-to-r from-emerald-400 to-cyan-400 hover:from-emerald-300 hover:to-cyan-300 shadow-lg shadow-emerald-500/20 transition-all"
               >
                 <Plus className="w-4 h-4" />
                 <span>Register Bus</span>
-              </button>
+              </Link>
             )}
 
             {isOperator && (

@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import {
   Bus,
@@ -9,24 +10,42 @@ import {
   X,
   ShieldCheck,
   Ticket,
-  Briefcase
+  Briefcase,
+  Building2,
+  Lock,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { getMyCompanyApi } from "../services/api";
 import toast from "react-hot-toast";
 
 export default function DashboardSidebar({ isOpen, onClose }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [companyStatus, setCompanyStatus] = useState("loading");
+
+  const isServiceProvider = user?.role === "service_provider" || user?.role === "admin";
+  const isHR = user?.role === "provider_hr";
+  const isOperator = user?.role === "operator";
+
+  useEffect(() => {
+    if (isServiceProvider || isHR) {
+      getMyCompanyApi()
+        .then((res) => {
+          if (res.data?.success && res.data.company) {
+            setCompanyStatus(res.data.company.registrationStatus);
+          } else {
+            setCompanyStatus("not_submitted");
+          }
+        })
+        .catch(() => setCompanyStatus("not_submitted"));
+    }
+  }, [user]);
 
   const handleLogout = () => {
     logout();
     toast.success("Signed out successfully");
     navigate("/");
   };
-
-  const isServiceProvider = user?.role === "service_provider" || user?.role === "admin";
-  const isHR = user?.role === "provider_hr";
-  const isOperator = user?.role === "operator";
 
   // Navigation items filtered dynamically by the logged in user's role
   const navLinks = [
@@ -37,6 +56,39 @@ export default function DashboardSidebar({ isOpen, onClose }) {
       icon: LayoutDashboard,
       badge: isOperator ? "Active Shift" : "Live",
       allowed: true, // all roles access dashboard
+    },
+    {
+      name: "Company Registration",
+      to: "/dashboard/company-registration",
+      end: false,
+      icon: Building2,
+      badge:
+        companyStatus === "approved"
+          ? "Approved"
+          : companyStatus === "pending"
+          ? "Pending"
+          : companyStatus === "resubmission_required" || companyStatus === "rejected"
+          ? "Action Req."
+          : "Required",
+      badgeStyle:
+        companyStatus === "approved"
+          ? "text-emerald-400 bg-emerald-500/10 border-emerald-500/30"
+          : companyStatus === "pending"
+          ? "text-amber-400 bg-amber-500/10 border-amber-500/30"
+          : "text-cyan-400 bg-cyan-500/10 border-cyan-500/30",
+      allowed: isServiceProvider || isHR,
+    },
+    {
+      name: "Bus Registration",
+      to: "/dashboard/buses",
+      end: false,
+      icon: Bus,
+      badge: companyStatus === "approved" ? "Intra & Inter" : "Locked",
+      badgeStyle:
+        companyStatus === "approved"
+          ? "text-slate-300 bg-slate-800/80"
+          : "text-amber-400 bg-amber-500/10 border-amber-500/30",
+      allowed: isServiceProvider || isHR, // Providers and HR staff
     },
     {
       name: isHR ? "Staff (HR) Directory" : "Create Staff (HR)",
@@ -173,10 +225,12 @@ export default function DashboardSidebar({ isOpen, onClose }) {
 
                     {item.badge && (
                       <span
-                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                          isActive
-                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
-                            : "bg-slate-800 text-slate-400"
+                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                          item.badgeStyle
+                            ? item.badgeStyle
+                            : isActive
+                            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                            : "bg-slate-800 text-slate-400 border-transparent"
                         }`}
                       >
                         {item.badge}

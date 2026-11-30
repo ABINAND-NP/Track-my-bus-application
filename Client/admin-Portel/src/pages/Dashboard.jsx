@@ -39,6 +39,8 @@ import {
   EyeOff,
   Copy,
 } from "lucide-react";
+import RoutesManagement from "../components/RoutesManagement";
+import CompanyRequestsVerification from "../components/CompanyRequestsVerification";
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -187,18 +189,25 @@ export default function Dashboard() {
   const folderCards = isHR
     ? [
         {
+          id: "company-requests",
+          name: "Company Partner Requests",
+          count: "Verify Business Partners",
+          icon: Building2,
+          tab: "company-requests",
+        },
+        {
+          id: "routes",
+          name: "Predefined Routes & Stops",
+          count: "Create & Submit for Approval",
+          icon: Route,
+          tab: "routes",
+        },
+        {
           id: "operators",
           name: "Driver & Crew Onboarding",
           count: "18 Active Drivers & Conductors",
           icon: Folder,
           tab: "operators",
-        },
-        {
-          id: "providers",
-          name: "Provider HR Audits",
-          count: "6 Transit Operator Agencies",
-          icon: Folder,
-          tab: "providers",
         },
         {
           id: "compliance",
@@ -207,20 +216,20 @@ export default function Dashboard() {
           icon: Folder,
           tab: "compliance",
         },
-        {
-          id: "safety",
-          name: "HR Certifications & Safety",
-          count: "All Crew Licenses Verified",
-          icon: Folder,
-          tab: "safety",
-        },
       ]
     : [
         {
+          id: "company-requests",
+          name: "Company Partner Requests",
+          count: "Verify Business Partners",
+          icon: Building2,
+          tab: "company-requests",
+        },
+        {
           id: "routes",
-          name: "Transit Routes & Lines",
-          count: `${stats?.fleet?.activeRoutes ?? 12} Active Corridors`,
-          icon: Folder,
+          name: "Transit Routes & Approvals",
+          count: `${stats?.fleet?.activeRoutes ?? 12} Corridors & Stops`,
+          icon: Route,
           tab: "routes",
         },
         {
@@ -236,13 +245,6 @@ export default function Dashboard() {
           count: `${stats?.breakdown?.operator ?? 18} Field Staff`,
           icon: Folder,
           tab: "operators",
-        },
-        {
-          id: "providers",
-          name: "Service Providers",
-          count: `${stats?.breakdown?.serviceProvider ?? 6} Registered Companies`,
-          icon: Folder,
-          tab: "providers",
         },
       ];
 
@@ -502,6 +504,19 @@ export default function Dashboard() {
 
               <button
                 type="button"
+                onClick={() => setActiveNav("company-requests")}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  activeNav === "company-requests"
+                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+                }`}
+              >
+                <Building2 className="w-4 h-4" />
+                <span>Company Requests</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveNav("providers")}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   activeNav === "providers"
@@ -509,7 +524,7 @@ export default function Dashboard() {
                     : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
                 }`}
               >
-                <Building2 className="w-4 h-4" />
+                <Users className="w-4 h-4" />
                 <span>Providers & HR</span>
               </button>
 
@@ -523,7 +538,7 @@ export default function Dashboard() {
                 }`}
               >
                 <Route className="w-4 h-4" />
-                <span>{isHR ? "Duty Corridors" : "Shared Files"}</span>
+                <span>{isHR ? "Routes & Bus Stops" : "Routes & Approvals"}</span>
               </button>
 
               <button
@@ -571,6 +586,12 @@ export default function Dashboard() {
               <span>
                 {activeNav === "employees"
                   ? "Platform Employees (HR Management)"
+                  : activeNav === "company-requests"
+                  ? "Company Registration Requests & Partner Verification"
+                  : activeNav === "routes"
+                  ? isHR
+                    ? "Predefined Routes & Bus Stops Creator"
+                    : "Transit Routes & Approval Requests"
                   : isHR
                   ? "HR Control Center"
                   : "My Drive"}
@@ -702,6 +723,10 @@ export default function Dashboard() {
                 )}
               </div>
             </div>
+          ) : activeNav === "company-requests" ? (
+            <CompanyRequestsVerification isAdmin={isAdmin} isHR={isHR} user={user} />
+          ) : activeNav === "routes" ? (
+            <RoutesManagement isAdmin={isAdmin} isHR={isHR} user={user} />
           ) : (
             <>
               {/* VIEW B: Default Overview (Folders & Files) */}
