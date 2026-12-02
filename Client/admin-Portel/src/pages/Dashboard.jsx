@@ -1,6 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext";
-import api from "../services/api";
+import api, {
+  getBusRequestsApi,
+  getBusExpiryAlertsApi,
+  getNotificationsApi,
+  markNotificationReadApi,
+  markAllNotificationsReadApi,
+} from "../services/api";
 import toast from "react-hot-toast";
 import {
   Bus,
@@ -35,12 +41,15 @@ import {
   Lock,
   X,
   AlertCircle,
+  AlertTriangle,
+  Bell,
   Eye,
   EyeOff,
   Copy,
 } from "lucide-react";
 import RoutesManagement from "../components/RoutesManagement";
 import CompanyRequestsVerification from "../components/CompanyRequestsVerification";
+import BusRequestsVerification from "../components/BusRequestsVerification";
 
 export default function Dashboard() {
   const { user, logout } = useAuth();
@@ -53,6 +62,13 @@ export default function Dashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeNav, setActiveNav] = useState("overview");
+  const [busRequestsInitialMode, setBusRequestsInitialMode] = useState("requests");
+  const [busAlertStats, setBusAlertStats] = useState({ pendingBuses: 0, expiringDocs: 0, expiredDocs: 0 });
+  const [notifications, setNotifications] = useState([]);
+  const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const knownNotifIdsRef = useRef(new Set());
+  const isInitialNotifLoadRef = useRef(true);
 
   // State for Create Platform Employee (HR) Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -121,10 +137,91 @@ export default function Dashboard() {
     }
   };
 
+  const fetchBusSummaryStats = async () => {
+    try {
+      const [busReqRes, expiryRes] = await Promise.allSettled([
+        getBusRequestsApi(),
+        getBusExpiryAlertsApi(),
+      ]);
+      setBusAlertStats({
+        pendingBuses:
+          busReqRes.status === "fulfilled" ? busReqRes.value?.stats?.pending || 0 : 0,
+        expiringDocs:
+          expiryRes.status === "fulfilled" ? expiryRes.value?.summary?.totalAlerts || 0 : 0,
+        expiredDocs:
+          expiryRes.status === "fulfilled" ? expiryRes.value?.summary?.expiredCount || 0 : 0,
+      });
+    } catch {
+      // Ignore silent background stat errors
+    }
+  };
+
+  const fetchNotifications = async () => {
+    try {
+      const data = await getNotificationsApi();
+      if (data?.success) {
+        const list = data.notifications || [];
+        // Toast newly arrived unread notifications after initial load
+        if (!isInitialNotifLoadRef.current) {
+          const newlyArrived = list.filter(
+            (n) => !n.isRead && !knownNotifIdsRef.current.has(n._id)
+          );
+          newlyArrived.forEach((n) => {
+            toast(n.title, { icon: "🚌", duration: 5000 });
+          });
+        }
+        list.forEach((n) => knownNotifIdsRef.current.add(n._id));
+        isInitialNotifLoadRef.current = false;
+
+        setNotifications(list);
+        setUnreadNotificationsCount(data.unreadCount || 0);
+      }
+    } catch {
+      // Ignore silent polling errors
+    }
+  };
+
   useEffect(() => {
     fetchDashboardData();
     fetchEmployees();
+    fetchBusSummaryStats();
+    fetchNotifications();
+
+    const interval = setInterval(() => {
+      fetchNotifications();
+      fetchBusSummaryStats();
+    }, 20000);
+
+    return () => clearInterval(interval);
   }, []);
+
+  const handleMarkNotifRead = async (notif) => {
+    try {
+      if (!notif.isRead) {
+        await markNotificationReadApi(notif._id);
+        setNotifications((prev) =>
+          prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n))
+        );
+        setUnreadNotificationsCount((c) => Math.max(0, c - 1));
+      }
+      setIsNotifOpen(false);
+      setBusRequestsInitialMode("requests");
+      setActiveNav("bus-requests");
+    } catch {
+      setIsNotifOpen(false);
+    }
+  };
+
+  const handleMarkAllNotifsRead = async () => {
+    try {
+      await markAllNotificationsReadApi();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadNotificationsCount(0);
+      toast.success("All notifications marked as read.");
+    } catch {
+      toast.error("Failed to mark notifications as read.");
+    }
+  };
 
   const handleLogout = () => {
     logout();
@@ -196,6 +293,13 @@ export default function Dashboard() {
           tab: "company-requests",
         },
         {
+          id: "bus-requests",
+          name: "Bus Requests and Doc",
+          count: `${busAlertStats.pendingBuses} Pending • ${busAlertStats.expiringDocs} Expiring Docs`,
+          icon: Bus,
+          tab: "bus-requests",
+        },
+        {
           id: "routes",
           name: "Predefined Routes & Stops",
           count: "Create & Submit for Approval",
@@ -224,6 +328,13 @@ export default function Dashboard() {
           count: "Verify Business Partners",
           icon: Building2,
           tab: "company-requests",
+        },
+        {
+          id: "bus-requests",
+          name: "Bus Requests and Doc",
+          count: `${busAlertStats.pendingBuses} Pending • ${busAlertStats.expiringDocs} Expiring Docs`,
+          icon: Bus,
+          tab: "bus-requests",
         },
         {
           id: "routes",
@@ -376,6 +487,8 @@ export default function Dashboard() {
                 onClick={() => {
                   fetchDashboardData(true);
                   fetchEmployees();
+                  fetchBusSummaryStats();
+                  fetchNotifications();
                 }}
                 disabled={refreshing}
                 className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 text-xs font-semibold border border-slate-200 transition-colors cursor-pointer"
@@ -385,6 +498,99 @@ export default function Dashboard() {
                 <span>Sort</span>
                 {refreshing && <RefreshCw className="w-3 h-3 animate-spin text-orange-600 ml-1" />}
               </button>
+
+              {/* Notifications Bell & Dropdown */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setIsNotifOpen((prev) => !prev)}
+                  className="relative p-2.5 rounded-xl bg-slate-100/90 hover:bg-slate-200/80 text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                  title="Notifications"
+                >
+                  <Bell className="w-4 h-4" />
+                  {(unreadNotificationsCount > 0 || busAlertStats.expiringDocs > 0) && (
+                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center shadow-sm">
+                      {unreadNotificationsCount + busAlertStats.expiringDocs}
+                    </span>
+                  )}
+                </button>
+
+                {isNotifOpen && (
+                  <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl border border-slate-200 shadow-2xl z-50 overflow-hidden">
+                    <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900">
+                          Notifications ({unreadNotificationsCount} Unread)
+                        </h4>
+                        <p className="text-[11px] text-slate-500">
+                          Incoming bus registration & expiry alerts
+                        </p>
+                      </div>
+                      {unreadNotificationsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleMarkAllNotifsRead}
+                          className="text-[11px] font-bold text-orange-600 hover:text-orange-700 cursor-pointer"
+                        >
+                          Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    {busAlertStats.expiringDocs > 0 && (
+                      <div
+                        onClick={() => {
+                          setIsNotifOpen(false);
+                          setBusRequestsInitialMode("expiry_alerts");
+                          setActiveNav("bus-requests");
+                        }}
+                        className="p-3 bg-rose-50 border-b border-rose-100 flex items-center justify-between cursor-pointer hover:bg-rose-100/70 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 text-xs text-rose-800 font-semibold">
+                          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                          <span>
+                            {busAlertStats.expiringDocs} bus document(s) expiring within 30 days
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-bold text-rose-700">View →</span>
+                      </div>
+                    )}
+
+                    <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                      {notifications.length === 0 ? (
+                        <div className="p-6 text-center text-xs text-slate-400">
+                          No bus registration notifications yet.
+                        </div>
+                      ) : (
+                        notifications.map((n) => (
+                          <div
+                            key={n._id}
+                            onClick={() => handleMarkNotifRead(n)}
+                            className={`p-3.5 cursor-pointer hover:bg-slate-50 transition-colors ${
+                              !n.isRead ? "bg-orange-50/50" : ""
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                {!n.isRead && (
+                                  <span className="w-2 h-2 rounded-full bg-orange-600 shrink-0" />
+                                )}
+                                <p className="text-xs font-bold text-slate-900">{n.title}</p>
+                              </div>
+                              <span className="text-[10px] text-slate-400 shrink-0">
+                                {new Date(n.createdAt).toLocaleDateString()}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                              {n.message}
+                            </p>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {/* User Avatar Circle (Orange Circle from Screenshot) */}
               <div className="flex items-center gap-2 pl-2">
@@ -419,9 +625,7 @@ export default function Dashboard() {
       </header>
 
       {/* 2. Signature Orange Announcement Ribbon (Exact Drivea Style) */}
-      <div className="w-full bg-orange-600 text-white text-center py-2.5 px-4 text-xs sm:text-sm font-medium tracking-wide shadow-2xs flex items-center justify-center gap-2">
-        <span>This is a sample UI platform designed exclusively for testing and prototyping.</span>
-      </div>
+
 
       {/* 3. Layout Body: Sidebar + Main Content */}
       <div className="flex-1 flex flex-col md:flex-row w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 gap-6">
@@ -517,6 +721,35 @@ export default function Dashboard() {
 
               <button
                 type="button"
+                onClick={() => {
+                  setBusRequestsInitialMode("requests");
+                  setActiveNav("bus-requests");
+                }}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  activeNav === "bus-requests"
+                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Bus className="w-4 h-4" />
+                  <span>Bus Requests and Doc</span>
+                </div>
+                {(busAlertStats.pendingBuses > 0 || busAlertStats.expiringDocs > 0) && (
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md ${
+                      busAlertStats.expiringDocs > 0
+                        ? "bg-rose-100 text-rose-700"
+                        : "bg-amber-100 text-amber-800"
+                    }`}
+                  >
+                    {busAlertStats.pendingBuses + busAlertStats.expiringDocs}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveNav("providers")}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   activeNav === "providers"
@@ -588,6 +821,8 @@ export default function Dashboard() {
                   ? "Platform Employees (HR Management)"
                   : activeNav === "company-requests"
                   ? "Company Registration Requests & Partner Verification"
+                  : activeNav === "bus-requests"
+                  ? "Bus Requests and Doc"
                   : activeNav === "routes"
                   ? isHR
                     ? "Predefined Routes & Bus Stops Creator"
@@ -725,11 +960,73 @@ export default function Dashboard() {
             </div>
           ) : activeNav === "company-requests" ? (
             <CompanyRequestsVerification isAdmin={isAdmin} isHR={isHR} user={user} />
+          ) : activeNav === "bus-requests" ? (
+            <BusRequestsVerification
+              isAdmin={isAdmin}
+              isHR={isHR}
+              user={user}
+              initialViewMode={busRequestsInitialMode}
+              onQueueUpdated={fetchBusSummaryStats}
+            />
           ) : activeNav === "routes" ? (
             <RoutesManagement isAdmin={isAdmin} isHR={isHR} user={user} />
           ) : (
             <>
               {/* VIEW B: Default Overview (Folders & Files) */}
+
+              {/* 1-Month Document Expiry & Pending Bus Alerts Banner */}
+              {(busAlertStats.expiringDocs > 0 || busAlertStats.pendingBuses > 0) && (
+                <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+                      <AlertTriangle className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Fleet Compliance & Verification Alerts
+                      </h3>
+                      <p className="text-xs text-slate-600">
+                        {busAlertStats.pendingBuses > 0 && (
+                          <span className="font-semibold text-amber-700 mr-3">
+                            • {busAlertStats.pendingBuses} Pending Bus Request{busAlertStats.pendingBuses !== 1 ? "s" : ""}
+                          </span>
+                        )}
+                        {busAlertStats.expiringDocs > 0 && (
+                          <span className="font-semibold text-rose-700">
+                            • {busAlertStats.expiringDocs} Bus Document{busAlertStats.expiringDocs !== 1 ? "s" : ""} Expiring Within 30 Days / Expired
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {busAlertStats.pendingBuses > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBusRequestsInitialMode("requests");
+                          setActiveNav("bus-requests");
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold cursor-pointer"
+                      >
+                        Review Requests
+                      </button>
+                    )}
+                    {busAlertStats.expiringDocs > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBusRequestsInitialMode("expiry_alerts");
+                          setActiveNav("bus-requests");
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        View Expiry Alerts
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Section 1: FOLDERS (Matching Screenshot) */}
               <section className="space-y-3">
@@ -744,6 +1041,9 @@ export default function Dashboard() {
                       <div
                         key={folder.id}
                         onClick={() => {
+                          if (folder.tab === "bus-requests") {
+                            setBusRequestsInitialMode("requests");
+                          }
                           setActiveNav(folder.tab);
                           toast(`Opened ${folder.name}`, { icon: "📂" });
                         }}

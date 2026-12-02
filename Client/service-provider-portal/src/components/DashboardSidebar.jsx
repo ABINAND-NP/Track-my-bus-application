@@ -15,13 +15,14 @@ import {
   Lock,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { getMyCompanyApi } from "../services/api";
+import { getMyCompanyApi, getBusExpiryAlertsApi } from "../services/api";
 import toast from "react-hot-toast";
 
 export default function DashboardSidebar({ isOpen, onClose }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [companyStatus, setCompanyStatus] = useState("loading");
+  const [expiryAlertCount, setExpiryAlertCount] = useState(0);
 
   const isServiceProvider = user?.role === "service_provider" || user?.role === "admin";
   const isHR = user?.role === "provider_hr";
@@ -38,6 +39,14 @@ export default function DashboardSidebar({ isOpen, onClose }) {
           }
         })
         .catch(() => setCompanyStatus("not_submitted"));
+
+      getBusExpiryAlertsApi()
+        .then((res) => {
+          if (res.data?.success) {
+            setExpiryAlertCount(res.data.summary?.totalAlerts || 0);
+          }
+        })
+        .catch(() => {});
     }
   }, [user]);
 
@@ -83,9 +92,16 @@ export default function DashboardSidebar({ isOpen, onClose }) {
       to: "/dashboard/buses",
       end: false,
       icon: Bus,
-      badge: companyStatus === "approved" ? "Intra & Inter" : "Locked",
+      badge:
+        expiryAlertCount > 0
+          ? `${expiryAlertCount} Expiring`
+          : companyStatus === "approved"
+          ? "Requests"
+          : "Locked",
       badgeStyle:
-        companyStatus === "approved"
+        expiryAlertCount > 0
+          ? "text-rose-300 bg-rose-500/20 border-rose-500/40"
+          : companyStatus === "approved"
           ? "text-slate-300 bg-slate-800/80"
           : "text-amber-400 bg-amber-500/10 border-amber-500/30",
       allowed: isServiceProvider || isHR, // Providers and HR staff

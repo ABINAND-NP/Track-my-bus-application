@@ -9,13 +9,14 @@ import {
   MapPin,
   Clock,
   ShieldCheck,
-  RefreshCw,
   X,
   UserCheck,
-  ChevronRight
+  AlertTriangle,
+  ExternalLink,
+  Calendar,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
-import { getBusesApi } from "../../services/api";
+import { getBusesApi, getBusExpiryAlertsApi, getUploadedFileUrl } from "../../services/api";
 import toast from "react-hot-toast";
 
 const INITIAL_FLEET = [
@@ -90,6 +91,8 @@ export default function FleetOverview() {
   const { user } = useAuth();
   const [fleet, setFleet] = useState(INITIAL_FLEET);
   const [loadingBuses, setLoadingBuses] = useState(false);
+  const [expiryAlerts, setExpiryAlerts] = useState([]);
+  const [pendingBusCount, setPendingBusCount] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [isAddBusModalOpen, setIsAddBusModalOpen] = useState(false);
@@ -104,31 +107,61 @@ export default function FleetOverview() {
     const fetchRegisteredBuses = async () => {
       try {
         setLoadingBuses(true);
-        const data = await getBusesApi();
-        if (data?.buses && data.buses.length > 0) {
-          const formatted = data.buses.map((b) => {
-            const isIntra = b.serviceCategory === "intra_district";
-            const routeStr = isIntra
-              ? `${b.intraDistrictDetails?.originTown || "Depot"} ➔ ${b.intraDistrictDetails?.destinationTown || "Terminal"} (${b.intraDistrictDetails?.district || "Local"})`
-              : `${b.interDistrictDetails?.originLocation?.city || "Origin"} ➔ ${b.interDistrictDetails?.destinationLocation?.city || "Dest"}`;
+        const [busesRes, alertsRes] = await Promise.allSettled([
+          getBusesApi(),
+          getBusExpiryAlertsApi(),
+        ]);
 
-            return {
-              id: b.fleetCode || b._id.slice(-6).toUpperCase(),
-              busNumber: b.busNumber,
-              route: routeStr,
-              driver: b.assignedDriver?.name || "Unassigned",
-              conductor: b.assignedConductor?.name || "Unassigned",
-              status: b.status === "active" ? "ON_ROUTE" : b.status === "maintenance" ? "MAINTENANCE" : "SCHEDULED",
-              speed: b.status === "active" ? "42 km/h" : "0 km/h",
-              currentStop: isIntra ? (b.intraDistrictDetails?.originTown || "Depot") : (b.interDistrictDetails?.originLocation?.city || "Boarding Point"),
-              nextStop: isIntra ? (b.intraDistrictDetails?.destinationTown || "Terminal") : (b.interDistrictDetails?.destinationLocation?.city || "Highway Exit"),
-              capacity: `0 / ${b.totalCapacity || 45}`,
-              eta: isIntra ? "Intra-District" : "Inter-State/Dist",
-              category: b.serviceCategory,
-              raw: b
-            };
-          });
-          setFleet([...formatted, ...INITIAL_FLEET]);
+        if (busesRes.status === "fulfilled") {
+          const data = busesRes.value?.data;
+          if (data?.stats) {
+            setPendingBusCount(data.stats.pending || 0);
+          }
+          const approvedBuses = (data?.buses || []).filter(
+            (b) => (b.approvalStatus || "approved") === "approved"
+          );
+          if (approvedBuses.length > 0) {
+            const formatted = approvedBuses.map((b) => {
+              const isIntra = b.serviceCategory === "intra_district";
+              const routeStr = isIntra
+                ? `${b.intraDistrictDetails?.originTown || "Depot"} ➔ ${
+                    b.intraDistrictDetails?.destinationTown || "Terminal"
+                  } (${b.intraDistrictDetails?.operatingDistrict || "Local"})`
+                : `${b.interDistrictDetails?.origin?.city || "Origin"} ➔ ${
+                    b.interDistrictDetails?.destination?.city || "Dest"
+                  }`;
+
+              return {
+                id: b.fleetCode || b._id.slice(-6).toUpperCase(),
+                busNumber: b.busNumber,
+                route: routeStr,
+                driver: b.assignedDriver?.name || "Unassigned",
+                conductor: b.assignedConductor?.name || "Unassigned",
+                status:
+                  b.status === "active"
+                    ? "ON_ROUTE"
+                    : b.status === "maintenance"
+                    ? "MAINTENANCE"
+                    : "SCHEDULED",
+                speed: b.status === "active" ? "42 km/h" : "0 km/h",
+                currentStop: isIntra
+                  ? b.intraDistrictDetails?.originTown || "Depot"
+                  : b.interDistrictDetails?.origin?.city || "Boarding Point",
+                nextStop: isIntra
+                  ? b.intraDistrictDetails?.destinationTown || "Terminal"
+                  : b.interDistrictDetails?.destination?.city || "Highway Exit",
+                capacity: `0 / ${b.totalCapacity || 45}`,
+                eta: isIntra ? "Intra-District" : "Inter-State/Dist",
+                category: b.serviceCategory,
+                raw: b,
+              };
+            });
+            setFleet([...formatted, ...INITIAL_FLEET]);
+          }
+        }
+
+        if (alertsRes.status === "fulfilled" && alertsRes.value?.data?.success) {
+          setExpiryAlerts(alertsRes.value.data.alerts || []);
         }
       } catch (err) {
         console.error("Failed to fetch registered buses for overview", err);
@@ -325,6 +358,89 @@ export default function FleetOverview() {
           </div>
         </div>
       </div>
+
+      {/* 1-Month Document Expiry & Pending Request Alerts */}
+      {(expiryAlerts.length > 0 || pendingBusCount > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {expiryAlerts.length > 0 && (
+            <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/10 to-rose-500/10 border border-amber-500/40 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle className="w-5 h-5 text-amber-400" />
+                  <h3 className="text-sm font-bold text-white">
+                    {expiryAlerts.length} Document{expiryAlerts.length !== 1 ? "s" : ""} Expiring Within 30 Days / Expired
+                  </h3>
+                </div>
+                <Link
+                  to="/dashboard/buses"
+                  className="text-xs font-bold text-amber-300 hover:text-amber-200 underline"
+                >
+                  Manage Docs →
+                </Link>
+              </div>
+              <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+                {expiryAlerts.slice(0, 4).map((a) => (
+                  <div
+                    key={a._id}
+                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/70 border border-slate-800 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <span className="font-mono font-bold text-white mr-2">{a.busNumber}</span>
+                      <span className="text-slate-300">{a.documentLabel}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          a.severity === "expired"
+                            ? "bg-rose-500/20 text-rose-300"
+                            : "bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {a.daysRemaining < 0
+                          ? `Expired ${Math.abs(a.daysRemaining)}d ago`
+                          : `${a.daysRemaining}d left`}
+                      </span>
+                      <a
+                        href={getUploadedFileUrl(a.fileUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-emerald-400 hover:text-emerald-300"
+                        title="Open document"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {pendingBusCount > 0 && (
+            <div className="p-5 rounded-2xl bg-slate-900 border border-cyan-500/30 flex items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-cyan-500/15 text-cyan-400 flex items-center justify-center shrink-0">
+                  <Clock className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">
+                    {pendingBusCount} Pending Bus Registration Request{pendingBusCount !== 1 ? "s" : ""}
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Submitted vehicles are awaiting document verification by Admin or Platform Employee.
+                  </p>
+                </div>
+              </div>
+              <Link
+                to="/dashboard/buses"
+                className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-xs font-bold shrink-0"
+              >
+                View Requests
+              </Link>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Metric Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

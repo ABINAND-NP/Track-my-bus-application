@@ -11,6 +11,8 @@ import providerRoutes from "./routes/providerRoutes.js";
 import busRoutes from "./routes/busRoutes.js";
 import routeRoutes from "./routes/routeRoutes.js";
 import companyRoutes from "./routes/companyRoutes.js";
+import notificationRoutes from "./routes/notificationRoutes.js";
+import { startExpiryScheduler } from "./utils/expiryChecker.js";
 
 // Load environment variables
 dotenv.config();
@@ -53,6 +55,7 @@ app.use("/api/provider", providerRoutes);
 app.use("/api/buses", busRoutes);
 app.use("/api/routes", routeRoutes);
 app.use("/api/company", companyRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 // 404 Route Handler
 app.use((req, res, next) => {
@@ -78,6 +81,9 @@ const startServer = async () => {
   try {
     await mongoose.connect(MONGO_URI);
     console.log(" Connected to MongoDB successfully");
+
+    // Start automated daily check for 1-month bus document expiry alerts
+    startExpiryScheduler();
 
     app.listen(PORT, () => {
       console.log(` Server is running on port: ${PORT}`);

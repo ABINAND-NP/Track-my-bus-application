@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { fileURLToPath } from "url";
 import Company from "../models/Company.js";
 import User from "../models/User.js";
+import Bus from "../models/Bus.js";
 import { sendApprovalEmail, sendRejectionEmail, sendDirectEmail } from "../utils/emailService.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -389,7 +390,11 @@ export const getAllCompanyRequests = async (req, res) => {
     const query = {};
 
     if (status && status !== "all") {
-      query.registrationStatus = status;
+      if (status === "waiting") {
+        query.registrationStatus = { $in: ["pending", "under_review"] };
+      } else {
+        query.registrationStatus = status;
+      }
     }
 
     if (businessType && businessType !== "all") {
@@ -410,7 +415,24 @@ export const getAllCompanyRequests = async (req, res) => {
     const companies = await Company.find(query)
       .populate("ownerId", "name email phone role")
       .populate("reviewedBy", "name email role")
-      .sort({ submissionDate: -1 });
+      .sort({ submissionDate: -1 })
+      .lean();
+
+    // Attach registered (approved) bus counts for each company
+    const approvedBuses = await Bus.find({ approvalStatus: "approved" })
+      .select("companyId serviceProviderId")
+      .lean();
+
+    const companiesWithBusCount = companies.map((comp) => {
+      const compIdStr = comp._id.toString();
+      const ownerIdStr = comp.ownerId?._id?.toString() || comp.ownerId?.toString() || "";
+      const registeredBusCount = approvedBuses.filter(
+        (b) =>
+          b.companyId?.toString() === compIdStr ||
+          (ownerIdStr && b.serviceProviderId?.toString() === ownerIdStr)
+      ).length;
+      return { ...comp, registeredBusCount };
+    });
 
     // Compute stats
     const stats = {
@@ -424,9 +446,9 @@ export const getAllCompanyRequests = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      count: companies.length,
+      count: companiesWithBusCount.length,
       stats,
-      companies,
+      companies: companiesWithBusCount,
     });
   } catch (error) {
     console.error("Get All Company Requests Error:", error);
@@ -438,7 +460,7 @@ export const getAllCompanyRequests = async (req, res) => {
 };
 
 /**
- * @desc    Get single Company Request details by ID
+ * @desc    Get single Company Request details by ID (with registered buses)
  * @route   GET /api/company/requests/:id
  * @access  Private (Admin, Platform Employee)
  */
@@ -456,9 +478,22 @@ export const getCompanyRequestById = async (req, res) => {
       });
     }
 
+    const ownerId = company.ownerId?._id || company.ownerId;
+    const busMatchQuery = ownerId
+      ? { $or: [{ companyId: company._id }, { serviceProviderId: ownerId }] }
+      : { companyId: company._id };
+
+    const registeredBuses = await Bus.find({
+      ...busMatchQuery,
+      approvalStatus: "approved",
+    })
+      .populate("reviewedBy", "name email role")
+      .sort({ reviewedAt: -1, createdAt: -1 });
+
     return res.status(200).json({
       success: true,
       company,
+      registeredBuses,
     });
   } catch (error) {
     console.error("Get Company Request By ID Error:", error);

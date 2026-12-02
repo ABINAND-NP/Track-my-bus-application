@@ -1,5 +1,106 @@
 import mongoose from "mongoose";
 
+export const BUS_DOCUMENT_TYPES = {
+  rc_certificate: { label: "RC Certificate", required: true },
+  insurance_certificate: { label: "Insurance Certificate", required: true },
+  fitness_certificate: { label: "Fitness Certificate", required: true },
+  puc_certificate: { label: "Pollution Under Control (PUC) Certificate", required: true },
+  bus_permit: { label: "Bus Permit", required: true },
+  road_tax_receipt: { label: "Road Tax Receipt", required: false },
+};
+
+const busDocumentSchema = new mongoose.Schema(
+  {
+    documentType: {
+      type: String,
+      enum: {
+        values: Object.keys(BUS_DOCUMENT_TYPES),
+        message: "{VALUE} is not a valid bus document type",
+      },
+      required: [true, "Document type is required"],
+    },
+    documentLabel: {
+      type: String,
+      trim: true,
+      required: [true, "Document label is required"],
+    },
+    fileUrl: {
+      type: String,
+      required: [true, "Document file URL is required"],
+      trim: true,
+    },
+    fileName: {
+      type: String,
+      required: [true, "Original file name is required"],
+      trim: true,
+    },
+    fileSize: {
+      type: String,
+      default: "",
+    },
+    mimeType: {
+      type: String,
+      enum: {
+        values: ["image/jpeg", "image/png", "application/pdf"],
+        message: "Only JPG, JPEG, PNG, and PDF files are allowed",
+      },
+      required: [true, "Document MIME type is required"],
+    },
+    expiryDate: {
+      type: Date,
+      required: [true, "Document expiry date is required"],
+    },
+    uploadedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    verificationStatus: {
+      type: String,
+      enum: ["pending", "verified", "rejected"],
+      default: "pending",
+    },
+    lastExpiryReminderSentAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: true }
+);
+
+const busReviewHistorySchema = new mongoose.Schema(
+  {
+    reviewerId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
+    reviewerRole: {
+      type: String,
+      enum: ["admin", "platform_employee"],
+      required: true,
+    },
+    reviewerName: {
+      type: String,
+      default: "Reviewer",
+    },
+    decision: {
+      type: String,
+      enum: ["approved", "rejected"],
+      required: true,
+    },
+    remarks: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    reviewedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: true }
+);
+
 const busSchema = new mongoose.Schema(
   {
     // ── Primary Service Category ─────────────────────────────────────────────
@@ -104,7 +205,7 @@ const busSchema = new mongoose.Schema(
         trim: true,
         default: null, // e.g. "Thalassery New Stand"
       },
-      viaRoute: {
+      viaRoute: { 
         type: String,
         trim: true,
         default: null, // e.g. "Via NH 66 Coastal Road"
@@ -160,6 +261,55 @@ const busSchema = new mongoose.Schema(
         hasEmergencyExit: { type: Boolean, default: true },
       },
     },
+
+    // ── Vehicle Compliance Documents ─────────────────────────────────────────
+    documents: {
+      type: [busDocumentSchema],
+      default: [],
+    },
+    documentsLocked: {
+      type: Boolean,
+      default: false,
+    },
+
+    // ── Registration Request & Verification Lifecycle ────────────────────────
+    approvalStatus: {
+      type: String,
+      enum: {
+        values: ["pending", "approved", "rejected"],
+        message: "{VALUE} is not a valid bus approval status",
+      },
+      default: "pending",
+      index: true,
+    },
+    submittedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    reviewerRole: {
+      type: String,
+      enum: ["admin", "platform_employee", null],
+      default: null,
+    },
+    reviewerName: {
+      type: String,
+      default: null,
+    },
+    reviewedAt: {
+      type: Date,
+      default: null,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      default: "",
+    },
+    reviewHistory: [busReviewHistorySchema],
 
     // ── Operational Status ───────────────────────────────────────────────────
     status: {

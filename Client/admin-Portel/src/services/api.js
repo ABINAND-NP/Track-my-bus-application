@@ -1,6 +1,13 @@
 import axios from "axios";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
+export const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+
+export const getUploadedFileUrl = (fileUrl) => {
+  if (!fileUrl) return "";
+  if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) return fileUrl;
+  return `${BACKEND_ORIGIN}${fileUrl.startsWith("/") ? "" : "/"}${fileUrl}`;
+};
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -84,6 +91,58 @@ export const reviewCompanyRequestApi = async (id, data) => {
 
 export const sendEmailToApplicantApi = async (id, data) => {
   const response = await api.post(`/company/requests/${id}/send-email`, data);
+  return response.data;
+};
+
+// ── Bus Registration Requests & Document Expiry API Helpers ────────────────
+export const getBusRequestsApi = async (params = {}) => {
+  const response = await api.get("/buses/requests", { params });
+  return response.data;
+};
+
+export const getBusRequestByIdApi = async (id) => {
+  const response = await api.get(`/buses/requests/${id}`);
+  return response.data;
+};
+
+export const reviewBusRequestApi = async (id, data) => {
+  const response = await api.patch(`/buses/requests/${id}/review`, data);
+  return response.data;
+};
+
+export const getBusExpiryAlertsApi = async () => {
+  const response = await api.get("/buses/expiry-alerts");
+  return response.data;
+};
+
+export const triggerBusExpiryCheckApi = async () => {
+  const response = await api.post("/buses/expiry-alerts/run-check");
+  return response.data;
+};
+
+export const sendBusExpiryEmailApi = async (busId, data) => {
+  const response = await api.post(`/buses/${busId}/documents/send-expiry-email`, data);
+  return response.data;
+};
+
+export const sendEmailToBusProviderApi = async (id, data) => {
+  const response = await api.post(`/buses/requests/${id}/send-email`, data);
+  return response.data;
+};
+
+// ── Notifications API Helpers ──────────────────────────────────────────────
+export const getNotificationsApi = async () => {
+  const response = await api.get("/notifications");
+  return response.data;
+};
+
+export const markNotificationReadApi = async (id) => {
+  const response = await api.patch(`/notifications/${id}/read`);
+  return response.data;
+};
+
+export const markAllNotificationsReadApi = async () => {
+  const response = await api.patch("/notifications/read-all");
   return response.data;
 };
 

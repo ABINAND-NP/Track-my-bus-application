@@ -27,9 +27,10 @@ import {
   getCompanyRequestByIdApi,
   reviewCompanyRequestApi,
   sendEmailToApplicantApi,
+  getUploadedFileUrl,
 } from "../services/api";
 
-export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
+export default function CompanyRequestsVerification({ isAdmin, isHR, user, onQueueUpdated }) {
   const [requests, setRequests] = useState([]);
   const [stats, setStats] = useState({
     total: 0,
@@ -41,7 +42,6 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeStatusFilter, setActiveStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
 
   // Detail modal
@@ -60,19 +60,21 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
   const [emailMessage, setEmailMessage] = useState("");
   const [isSendingEmail, setIsSendingEmail] = useState(false);
 
-  // ── Fetch requests ────────────────────────────────────────────────────────
+  // ── Fetch requests (Only companies waiting for approval) ───────────────────
   const fetchRequests = async (showToast = false) => {
     try {
       if (showToast) setRefreshing(true);
-      const params = {};
-      if (activeStatusFilter !== "all") params.status = activeStatusFilter;
+      const params = { status: "waiting" };
       if (searchQuery.trim()) params.search = searchQuery.trim();
 
       const data = await getCompanyRequestsApi(params);
       if (data?.success) {
-        setRequests(data.companies || []);
+        const waitingOnly = (data.companies || []).filter((c) =>
+          ["pending", "under_review"].includes(c.registrationStatus)
+        );
+        setRequests(waitingOnly);
         if (data.stats) setStats(data.stats);
-        if (showToast) toast.success("Requests refreshed!");
+        if (showToast) toast.success("Pending company applications refreshed!");
       }
     } catch (err) {
       console.error("Failed to fetch company requests:", err);
@@ -85,7 +87,7 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
 
   useEffect(() => {
     fetchRequests();
-  }, [activeStatusFilter, searchQuery]);
+  }, [searchQuery]);
 
   // ── Open detail ───────────────────────────────────────────────────────────
   const handleOpenDetail = async (requestId) => {
@@ -135,8 +137,11 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
           { icon }
         );
         setIsActionModalOpen(false);
-        setSelectedRequest(res.company);
-        fetchRequests();
+        setSelectedRequest(null);
+        await fetchRequests();
+        if (typeof onQueueUpdated === "function") {
+          onQueueUpdated();
+        }
       }
     } catch (err) {
       toast.error(err.response?.data?.message || "Failed to submit review decision.");
@@ -256,36 +261,50 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
         </button>
       </div>
 
-      {/* ── Metric Cards ───────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
-        {[
-          { key: "all", label: "Total Requests", value: stats.total || requests.length, Icon: Building2, color: "orange" },
-          { key: "pending", label: "Pending", value: stats.pending || 0, Icon: Clock, color: "amber", pulse: stats.pending > 0 },
-          { key: "approved", label: "Approved", value: stats.approved || 0, Icon: CheckCircle2, color: "emerald" },
-          { key: "resubmission_required", label: "Corrections", value: stats.resubmission_required || 0, Icon: AlertCircle, color: "orange" },
-          { key: "rejected", label: "Rejected", value: stats.rejected || 0, Icon: XCircle, color: "rose" },
-        ].map(({ key, label, value, Icon, color, pulse }) => (
-          <div
-            key={key}
-            onClick={() => setActiveStatusFilter(key)}
-            className={`p-4 rounded-xl border cursor-pointer transition-all ${
-              activeStatusFilter === key
-                ? `bg-${color}-50/70 border-${color}-300 shadow-2xs`
-                : "bg-white border-slate-200/80 hover:border-slate-300"
-            }`}
-          >
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-              <span>{label}</span>
-              <Icon className={`w-4 h-4 text-${color}-600`} />
-            </div>
-            <div className={`mt-2 text-2xl font-black text-${color}-700`}>{value}</div>
-            {pulse && (
+      {/* ── Metric Cards (Informational — Queue shows Waiting for Approval only) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
+        <div className="p-4 rounded-xl border bg-amber-50/70 border-amber-300 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+            <span>Waiting for Approval</span>
+            <Clock className="w-4 h-4 text-amber-600" />
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-black text-amber-700">
+              {(stats.pending || 0) + (stats.under_review || 0)}
+            </span>
+            {(stats.pending || 0) + (stats.under_review || 0) > 0 && (
               <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 animate-pulse">
                 Action Needed
               </span>
             )}
           </div>
-        ))}
+        </div>
+
+        <div className="p-4 rounded-xl border bg-white border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Approved Companies</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-emerald-700">{stats.approved || 0}</div>
+        </div>
+
+        <div className="p-4 rounded-xl border bg-white border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Corrections Requested</span>
+            <AlertCircle className="w-4 h-4 text-orange-600" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-orange-700">
+            {stats.resubmission_required || 0}
+          </div>
+        </div>
+
+        <div className="p-4 rounded-xl border bg-white border-slate-200/80 shadow-2xs">
+          <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
+            <span>Rejected</span>
+            <XCircle className="w-4 h-4 text-rose-600" />
+          </div>
+          <div className="mt-2 text-2xl font-black text-rose-700">{stats.rejected || 0}</div>
+        </div>
       </div>
 
       {/* ── Search + Role Bar ────────────────────────────────────────────────── */}
@@ -312,26 +331,26 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-100 flex items-center justify-between">
           <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-            Applications ({requests.length})
+            Applications Waiting for Approval ({requests.length})
           </span>
           <span className="text-xs text-slate-400">
-            One approval from Admin OR Platform Employee activates the account
+            Approved companies move to the Approved Companies directory
           </span>
         </div>
 
         {loading ? (
           <div className="p-12 text-center text-slate-400">
             <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-orange-600" />
-            <p className="text-xs">Loading company registration requests...</p>
+            <p className="text-xs">Loading pending company applications...</p>
           </div>
         ) : requests.length === 0 ? (
           <div className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 rounded-2xl bg-orange-50 border border-orange-100 text-orange-600 mx-auto flex items-center justify-center">
-              <Building2 className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
+              <CheckCircle2 className="w-6 h-6" />
             </div>
-            <h3 className="text-sm font-bold text-slate-800">No Company Requests Found</h3>
+            <h3 className="text-sm font-bold text-slate-800">No Pending Applications</h3>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              No company registration requests match the selected filter.
+              All company applications have been reviewed. View verified partners under Approved Companies in the sidebar.
             </p>
           </div>
         ) : (
@@ -569,7 +588,7 @@ export default function CompanyRequestsVerification({ isAdmin, isHR, user }) {
                       <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
                         <span className="text-slate-400">{doc.fileSize}</span>
                         <a
-                          href={doc.fileUrl}
+                          href={getUploadedFileUrl(doc.fileUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 text-orange-600 hover:text-orange-700 font-bold"

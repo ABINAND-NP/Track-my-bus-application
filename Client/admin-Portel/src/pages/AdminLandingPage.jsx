@@ -33,7 +33,7 @@ export default function AdminLandingPage() {
 
       {/* Signature Orange Announcement Ribbon */}
       <div className="w-full bg-orange-600 text-white text-center py-2.5 px-4 text-xs sm:text-sm font-medium tracking-wide shadow-2xs">
-        This is a sample UI platform designed exclusively for testing and prototyping.
+        This gfftis a sample UI platform designed exclusively for testing and prototyping.
       </div>
 
       {/* 2. Main Content Section */}
