@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import api, {
+  getCompanyRequestsApi,
   getBusRequestsApi,
   getBusExpiryAlertsApi,
   getNotificationsApi,
@@ -49,9 +51,11 @@ import {
 } from "lucide-react";
 import RoutesManagement from "../components/RoutesManagement";
 import CompanyRequestsVerification from "../components/CompanyRequestsVerification";
+import ApprovedCompanies from "../components/ApprovedCompanies";
 import BusRequestsVerification from "../components/BusRequestsVerification";
 
 export default function Dashboard() {
+  const location = useLocation();
   const { user, logout } = useAuth();
   const isAdmin = user?.role === "admin";
   const isHR = user?.role === "platform_employee";
@@ -64,6 +68,7 @@ export default function Dashboard() {
   const [activeNav, setActiveNav] = useState("overview");
   const [busRequestsInitialMode, setBusRequestsInitialMode] = useState("requests");
   const [busAlertStats, setBusAlertStats] = useState({ pendingBuses: 0, expiringDocs: 0, expiredDocs: 0 });
+  const [approvedCompanyCount, setApprovedCompanyCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotificationsCount, setUnreadNotificationsCount] = useState(0);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
@@ -181,10 +186,28 @@ export default function Dashboard() {
     }
   };
 
+  const fetchApprovedCompanyCount = async () => {
+    try {
+      const data = await getCompanyRequestsApi({ status: "approved" });
+      if (data?.success) {
+        setApprovedCompanyCount(data.stats?.approved ?? data.count ?? 0);
+      }
+    } catch {
+      // Ignore silent count errors
+    }
+  };
+
+  useEffect(() => {
+    if (location.state?.activeNav) {
+      setActiveNav(location.state.activeNav);
+    }
+  }, [location.state]);
+
   useEffect(() => {
     fetchDashboardData();
     fetchEmployees();
     fetchBusSummaryStats();
+    fetchApprovedCompanyCount();
     fetchNotifications();
 
     const interval = setInterval(() => {
@@ -488,6 +511,7 @@ export default function Dashboard() {
                   fetchDashboardData(true);
                   fetchEmployees();
                   fetchBusSummaryStats();
+                  fetchApprovedCompanyCount();
                   fetchNotifications();
                 }}
                 disabled={refreshing}
@@ -721,6 +745,26 @@ export default function Dashboard() {
 
               <button
                 type="button"
+                onClick={() => setActiveNav("approved-companies")}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  activeNav === "approved-companies"
+                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <BadgeCheck className="w-4 h-4" />
+                  <span>Approved Companies</span>
+                </div>
+                {approvedCompanyCount > 0 && (
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-emerald-100 text-emerald-700">
+                    {approvedCompanyCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => {
                   setBusRequestsInitialMode("requests");
                   setActiveNav("bus-requests");
@@ -821,6 +865,8 @@ export default function Dashboard() {
                   ? "Platform Employees (HR Management)"
                   : activeNav === "company-requests"
                   ? "Company Registration Requests & Partner Verification"
+                  : activeNav === "approved-companies"
+                  ? "Approved Companies"
                   : activeNav === "bus-requests"
                   ? "Bus Requests and Doc"
                   : activeNav === "routes"
@@ -959,7 +1005,14 @@ export default function Dashboard() {
               </div>
             </div>
           ) : activeNav === "company-requests" ? (
-            <CompanyRequestsVerification isAdmin={isAdmin} isHR={isHR} user={user} />
+            <CompanyRequestsVerification
+              isAdmin={isAdmin}
+              isHR={isHR}
+              user={user}
+              onQueueUpdated={fetchApprovedCompanyCount}
+            />
+          ) : activeNav === "approved-companies" ? (
+            <ApprovedCompanies searchQuery={searchQuery} />
           ) : activeNav === "bus-requests" ? (
             <BusRequestsVerification
               isAdmin={isAdmin}

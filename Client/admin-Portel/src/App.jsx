@@ -4,6 +4,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import AdminLandingPage from "./pages/AdminLandingPage";
 import Dashboard from "./pages/Dashboard";
+import CompanyDetails from "./pages/CompanyDetails";
 
 function App() {
   return (
@@ -30,6 +31,7 @@ function App() {
           {/* Protected Admin Dashboard */}
           <Route element={<ProtectedRoute />}>
             <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/dashboard/companies/:companyId" element={<CompanyDetails />} />
           </Route>
 
           {/* Fallback route */}
