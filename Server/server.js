@@ -12,6 +12,7 @@ import busRoutes from "./routes/busRoutes.js";
 import routeRoutes from "./routes/routeRoutes.js";
 import companyRoutes from "./routes/companyRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
+import busStopRoutes from "./routes/busStopRoutes.js";
 import { startExpiryScheduler } from "./utils/expiryChecker.js";
 
 // Load environment variables
@@ -56,6 +57,7 @@ app.use("/api/buses", busRoutes);
 app.use("/api/routes", routeRoutes);
 app.use("/api/company", companyRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/bus-stops", busStopRoutes);
 
 // 404 Route Handler
 app.use((req, res, next) => {

@@ -146,4 +146,29 @@ export const markAllNotificationsReadApi = async () => {
   return response.data;
 };
 
+export const getBusStopLocationsApi = async () => {
+  const response = await api.get("/bus-stops/locations");
+  return response.data;
+};
+
+export const checkStopCodeApi = async (code) => {
+  const response = await api.get("/bus-stops/code-available", { params: { code } });
+  return response.data;
+};
+
+export const getBusStopsApi = async (params = {}) => {
+  const response = await api.get("/bus-stops", { params });
+  return response.data;
+};
+
+export const createBusStopApi = async (data) => {
+  const response = await api.post("/bus-stops", data);
+  return response.data;
+};
+
+export const reviewBusStopApi = async (id, data) => {
+  const response = await api.patch(`/bus-stops/${id}/review`, data);
+  return response.data;
+};
+
 

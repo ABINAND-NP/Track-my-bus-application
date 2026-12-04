@@ -15,6 +15,7 @@ import {
   Users,
   Shield,
   Route,
+  MapPin,
   Activity,
   LogOut,
   RefreshCw,
@@ -50,6 +51,7 @@ import {
   Copy,
 } from "lucide-react";
 import RoutesManagement from "../components/RoutesManagement";
+import BusStopsManagement from "../components/BusStopsManagement";
 import CompanyRequestsVerification from "../components/CompanyRequestsVerification";
 import ApprovedCompanies from "../components/ApprovedCompanies";
 import BusRequestsVerification from "../components/BusRequestsVerification";
@@ -807,6 +809,19 @@ export default function Dashboard() {
 
               <button
                 type="button"
+                onClick={() => setActiveNav("bus-stops")}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  activeNav === "bus-stops"
+                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
+                }`}
+              >
+                <MapPin className="w-4 h-4" />
+                <span>Bus Stops</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setActiveNav("routes")}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   activeNav === "routes"
@@ -869,6 +884,8 @@ export default function Dashboard() {
                   ? "Approved Companies"
                   : activeNav === "bus-requests"
                   ? "Bus Requests and Doc"
+                  : activeNav === "bus-stops"
+                  ? "Create Bus Stop"
                   : activeNav === "routes"
                   ? isHR
                     ? "Predefined Routes & Bus Stops Creator"
@@ -1021,6 +1038,8 @@ export default function Dashboard() {
               initialViewMode={busRequestsInitialMode}
               onQueueUpdated={fetchBusSummaryStats}
             />
+          ) : activeNav === "bus-stops" ? (
+            <BusStopsManagement isAdmin={isAdmin} />
           ) : activeNav === "routes" ? (
             <RoutesManagement isAdmin={isAdmin} isHR={isHR} user={user} />
           ) : (
