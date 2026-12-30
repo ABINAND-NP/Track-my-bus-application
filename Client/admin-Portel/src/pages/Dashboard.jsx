@@ -721,19 +721,6 @@ export default function Dashboard() {
 
               <button
                 type="button"
-                onClick={() => setActiveNav("operators")}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                  activeNav === "operators"
-                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
-                }`}
-              >
-                <Users className="w-4 h-4" />
-                <span>Operators & Crew</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setActiveNav("company-requests")}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   activeNav === "company-requests"
@@ -796,19 +783,6 @@ export default function Dashboard() {
 
               <button
                 type="button"
-                onClick={() => setActiveNav("providers")}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                  activeNav === "providers"
-                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
-                }`}
-              >
-                <Users className="w-4 h-4" />
-                <span>Providers & HR</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setActiveNav("bus-stops")}
                 className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
                   activeNav === "bus-stops"
@@ -818,32 +792,6 @@ export default function Dashboard() {
               >
                 <MapPin className="w-4 h-4" />
                 <span>Bus Stops</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveNav("routes")}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                  activeNav === "routes"
-                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
-                }`}
-              >
-                <Route className="w-4 h-4" />
-                <span>{isHR ? "Routes & Bus Stops" : "Routes & Approvals"}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveNav("trash")}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
-                  activeNav === "trash"
-                    ? "bg-orange-50 text-orange-600 border border-orange-200/80 font-semibold shadow-2xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-100/70"
-                }`}
-              >
-                <Layers className="w-4 h-4" />
-                <span>Trash</span>
               </button>
             </nav>
           </div>
@@ -1039,7 +987,7 @@ export default function Dashboard() {
               onQueueUpdated={fetchBusSummaryStats}
             />
           ) : activeNav === "bus-stops" ? (
-            <BusStopsManagement isAdmin={isAdmin} />
+            <BusStopsManagement isAdmin={isAdmin} user={user} />
           ) : activeNav === "routes" ? (
             <RoutesManagement isAdmin={isAdmin} isHR={isHR} user={user} />
           ) : (

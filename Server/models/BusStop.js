@@ -63,12 +63,26 @@ const busStopSchema = new mongoose.Schema(
     approvalStatus: {
       type: String,
       enum: ["pending", "approved", "rejected"],
-      default: "pending",
+      default: "approved",
       index: true,
     },
     isActive: {
       type: Boolean,
-      default: false,
+      default: true,
+    },
+    isConfirmed: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    confirmedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    confirmedAt: {
+      type: Date,
+      default: null,
     },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,

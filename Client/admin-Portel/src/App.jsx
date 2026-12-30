@@ -22,7 +22,7 @@ function App() {
               fontSize: "0.875rem",
             },
           }}
-        />
+        /> 
 
         <Routes>
           {/* Admin Portal Landing Page with Navbar, Main Content, Footer & Login Modal */}

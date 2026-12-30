@@ -19,6 +19,86 @@ const normalizeCode = (value) =>
 const categoryLabel = (value) =>
   STOP_CATEGORIES.find((item) => item.value === value)?.label || value;
 
+/**
+ * Validate and normalize bus stop fields for both create and update operations.
+ */
+const validateBusStopPayload = async (body, excludeId = null) => {
+  const { stopName, stopCode, town, landmark, category, state, district, latitude, longitude } = body;
+
+  if (!stopName?.trim() || !town?.trim() || !category || !state?.trim() || !district?.trim()) {
+    return {
+      error: "Stop name, stop code, town, category, state, and district are required.",
+    };
+  }
+
+  if (!STOP_CATEGORIES.some((item) => item.value === category)) {
+    return { error: "Choose a valid stop category." };
+  }
+
+  const matchedState = findState(state);
+  if (!matchedState) {
+    return {
+      error: "Select one of the 28 Indian states. Union Territories are not available.",
+    };
+  }
+
+  if (!isValidStateDistrict(matchedState.name, district)) {
+    return { error: `${district} is not a district of ${matchedState.name}.` };
+  }
+
+  const finalCode = normalizeCode(stopCode);
+  if (!CODE_PATTERN.test(finalCode)) {
+    return {
+      error: "Stop code must be 3–20 characters using letters, numbers, and hyphens.",
+    };
+  }
+
+  const lat = Number(latitude);
+  const lng = Number(longitude);
+  if (
+    latitude === "" ||
+    latitude === null ||
+    latitude === undefined ||
+    longitude === "" ||
+    longitude === null ||
+    longitude === undefined ||
+    !Number.isFinite(lat) ||
+    lat < -90 ||
+    lat > 90 ||
+    !Number.isFinite(lng) ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    return { error: "Enter a valid latitude (-90 to 90) and longitude (-180 to 180)." };
+  }
+
+  const duplicate = await BusStop.findOne({
+    stopCode: finalCode,
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+  });
+  if (duplicate) {
+    return { error: `Stop code '${finalCode}' is already used. Choose another code.` };
+  }
+
+  const matchedDistrict = matchedState.districts.find(
+    (item) => item.toLowerCase() === district.trim().toLowerCase()
+  );
+
+  return {
+    data: {
+      stopName: stopName.trim(),
+      stopCode: finalCode,
+      town: town.trim(),
+      landmark: landmark?.trim() || "",
+      category,
+      state: matchedState.name,
+      district: matchedDistrict,
+      latitude: lat,
+      longitude: lng,
+    },
+  };
+};
+
 export const getBusStopLocations = async (_req, res) => {
   return res.status(200).json({
     success: true,
@@ -61,88 +141,30 @@ export const checkStopCode = async (req, res) => {
 
 export const createBusStop = async (req, res) => {
   try {
-    const { stopName, stopCode, town, landmark, category, state, district, latitude, longitude } = req.body;
-
-    if (!stopName?.trim() || !town?.trim() || !category || !state?.trim() || !district?.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "Stop name, stop code, town, category, state, and district are required.",
-      });
+    const { data, error } = await validateBusStopPayload(req.body);
+    if (error) {
+      return res.status(400).json({ success: false, message: error });
     }
 
-    if (!STOP_CATEGORIES.some((item) => item.value === category)) {
-      return res.status(400).json({ success: false, message: "Choose a valid stop category." });
-    }
-
-    const matchedState = findState(state);
-    if (!matchedState) {
-      return res.status(400).json({
-        success: false,
-        message: "Select one of the 28 Indian states. Union Territories are not available.",
-      });
-    }
-
-    if (!isValidStateDistrict(matchedState.name, district)) {
-      return res.status(400).json({
-        success: false,
-        message: `${district} is not a district of ${matchedState.name}.`,
-      });
-    }
-
-    const finalCode = normalizeCode(stopCode);
-    if (!CODE_PATTERN.test(finalCode)) {
-      return res.status(400).json({
-        success: false,
-        message: "Stop code must be 3–20 characters using letters, numbers, and hyphens.",
-      });
-    }
-
-    const lat = Number(latitude);
-    const lng = Number(longitude);
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
-      return res.status(400).json({
-        success: false,
-        message: "Enter a valid latitude and longitude, or drop a pin on the map.",
-      });
-    }
-
-    const duplicate = await BusStop.findOne({ stopCode: finalCode });
-    if (duplicate) {
-      return res.status(400).json({
-        success: false,
-        message: `Stop code '${finalCode}' is already used. Choose another code.`,
-      });
-    }
-
-    const isAdmin = req.user.role === "admin";
+    // Both admin and platform_employee create bus stops independently (immediately active).
+    // Newly created stops stay in the temporary queue (isConfirmed: false) until confirmed.
     const busStop = await BusStop.create({
-      stopName: stopName.trim(),
-      stopCode: finalCode,
-      town: town.trim(),
-      landmark: landmark?.trim() || "",
-      category,
-      state: matchedState.name,
-      district: matchedState.districts.find(
-        (item) => item.toLowerCase() === district.trim().toLowerCase()
-      ),
-      latitude: lat,
-      longitude: lng,
-      approvalStatus: isAdmin ? "approved" : "pending",
-      isActive: isAdmin,
+      ...data,
+      approvalStatus: "approved",
+      isActive: true,
+      isConfirmed: false,
       createdBy: req.user._id,
       creatorRole: req.user.role,
-      reviewedBy: isAdmin ? req.user._id : null,
-      reviewerName: isAdmin ? req.user.name || "Admin" : "",
-      reviewedAt: isAdmin ? new Date() : null,
+      reviewedBy: req.user._id,
+      reviewerName: req.user.name || (req.user.role === "admin" ? "Admin" : "Platform Employee"),
+      reviewedAt: new Date(),
     });
 
     await busStop.populate("createdBy", "name email role");
 
     return res.status(201).json({
       success: true,
-      message: isAdmin
-        ? "Bus stop created and active immediately."
-        : "Bus stop submitted. An admin must approve it before it becomes active.",
+      message: "Bus stop created and active immediately.",
       busStop,
     });
   } catch (error) {
@@ -154,10 +176,128 @@ export const createBusStop = async (req, res) => {
   }
 };
 
+export const updateBusStop = async (req, res) => {
+  try {
+    const busStop = await BusStop.findById(req.params.id);
+    if (!busStop) {
+      return res.status(404).json({ success: false, message: "Bus stop not found." });
+    }
+
+    if (!["admin", "platform_employee"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to edit this bus stop.",
+      });
+    }
+
+    const { data, error } = await validateBusStopPayload(req.body, busStop._id);
+    if (error) {
+      return res.status(400).json({ success: false, message: error });
+    }
+
+    Object.assign(busStop, data);
+    busStop.approvalStatus = "approved";
+    busStop.isActive = true;
+
+    await busStop.save();
+    await busStop.populate("createdBy", "name email role");
+    await busStop.populate("reviewedBy", "name email");
+
+    return res.status(200).json({
+      success: true,
+      message: `Bus stop '${busStop.stopName}' updated successfully.`,
+      busStop,
+    });
+  } catch (error) {
+    console.error("Update Bus Stop Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update bus stop.",
+    });
+  }
+};
+
+export const deleteBusStop = async (req, res) => {
+  try {
+    const busStop = await BusStop.findById(req.params.id);
+    if (!busStop) {
+      return res.status(404).json({ success: false, message: "Bus stop not found." });
+    }
+
+    if (!["admin", "platform_employee"].includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to delete this bus stop.",
+      });
+    }
+
+    const stopName = busStop.stopName;
+    await busStop.deleteOne();
+
+    return res.status(200).json({
+      success: true,
+      message: `Bus stop '${stopName}' deleted successfully.`,
+      deletedId: req.params.id,
+    });
+  } catch (error) {
+    console.error("Delete Bus Stop Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to delete bus stop.",
+    });
+  }
+};
+
+export const confirmBusStop = async (req, res) => {
+  try {
+    const busStop = await BusStop.findById(req.params.id);
+    if (!busStop) {
+      return res.status(404).json({ success: false, message: "Bus stop not found." });
+    }
+
+    const isAdmin = req.user.role === "admin";
+    const isOwner = busStop.createdBy?.toString() === req.user._id.toString();
+
+    if (!isAdmin && !isOwner) {
+      return res.status(403).json({
+        success: false,
+        message: "You are not authorized to confirm this bus stop.",
+      });
+    }
+
+    busStop.isConfirmed = true;
+    busStop.confirmedBy = req.user._id;
+    busStop.confirmedAt = new Date();
+    busStop.approvalStatus = "approved";
+    busStop.isActive = true;
+    await busStop.save();
+
+    return res.status(200).json({
+      success: true,
+      message: `Bus stop '${busStop.stopName}' confirmed and removed from the temporary list.`,
+      confirmedId: busStop._id,
+      busStop,
+    });
+  } catch (error) {
+    console.error("Confirm Bus Stop Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Failed to confirm bus stop.",
+    });
+  }
+};
+
 export const getBusStops = async (req, res) => {
   try {
-    const { approvalStatus, state, district, search } = req.query;
+    const { approvalStatus, state, district, search, temporary } = req.query;
     const query = {};
+
+    if (temporary === "true") {
+      query.isConfirmed = false;
+      if (req.user.role !== "admin") {
+        query.createdBy = req.user._id;
+      }
+    }
 
     if (approvalStatus && approvalStatus !== "all") {
       query.approvalStatus = approvalStatus;
@@ -166,7 +306,8 @@ export const getBusStops = async (req, res) => {
     if (district && district !== "all") query.district = district;
 
     if (search?.trim()) {
-      const pattern = new RegExp(search.trim(), "i");
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const pattern = new RegExp(escapedSearch, "i");
       query.$or = [
         { stopName: pattern },
         { stopCode: pattern },
@@ -183,6 +324,10 @@ export const getBusStops = async (req, res) => {
 
     const stats = {
       total: await BusStop.countDocuments(),
+      temporary: await BusStop.countDocuments({
+        isConfirmed: false,
+        ...(req.user.role !== "admin" ? { createdBy: req.user._id } : {}),
+      }),
       pending: await BusStop.countDocuments({ approvalStatus: "pending" }),
       approved: await BusStop.countDocuments({ approvalStatus: "approved" }),
       rejected: await BusStop.countDocuments({ approvalStatus: "rejected" }),

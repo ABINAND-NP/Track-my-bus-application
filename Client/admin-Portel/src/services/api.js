@@ -151,8 +151,10 @@ export const getBusStopLocationsApi = async () => {
   return response.data;
 };
 
-export const checkStopCodeApi = async (code) => {
-  const response = await api.get("/bus-stops/code-available", { params: { code } });
+export const checkStopCodeApi = async (code, excludeId = null) => {
+  const params = { code };
+  if (excludeId) params.excludeId = excludeId;
+  const response = await api.get("/bus-stops/code-available", { params });
   return response.data;
 };
 
@@ -163,6 +165,21 @@ export const getBusStopsApi = async (params = {}) => {
 
 export const createBusStopApi = async (data) => {
   const response = await api.post("/bus-stops", data);
+  return response.data;
+};
+
+export const updateBusStopApi = async (id, data) => {
+  const response = await api.put(`/bus-stops/${id}`, data);
+  return response.data;
+};
+
+export const deleteBusStopApi = async (id) => {
+  const response = await api.delete(`/bus-stops/${id}`);
+  return response.data;
+};
+
+export const confirmBusStopApi = async (id) => {
+  const response = await api.patch(`/bus-stops/${id}/confirm`);
   return response.data;
 };
 

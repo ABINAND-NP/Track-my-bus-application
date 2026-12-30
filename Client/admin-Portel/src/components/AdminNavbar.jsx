@@ -10,7 +10,7 @@ export default function AdminNavbar({ onOpenLogin }) {
     <header className="sticky top-0 z-40 w-full bg-white border-b border-slate-200/90 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 sm:h-18">
-          {/* Left: Brand Logo & Name */}
+          {/* Left: Brand Logo & Name */} 
           <Link to="/" className="flex items-center gap-3 group">
             <div className="w-10 h-10 rounded-xl bg-orange-600 flex items-center justify-center text-white shadow-sm ring-1 ring-orange-700/10 group-hover:bg-orange-700 transition-colors">
               <Bus className="w-5 h-5 stroke-[2.2]" />
